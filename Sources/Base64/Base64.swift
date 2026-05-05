@@ -80,4 +80,104 @@ public enum Base64: Sendable {
 
         return String(decoding: ascii, as: UTF8.self)
     }
+
+    /// Decode a Base64-encoded string. The variant determines the alphabet and
+    /// the padding strictness.
+    ///
+    /// - Throws: ``Base64Error/invalidLength(_:)`` if the input length is wrong
+    ///   for the variant; ``Base64Error/invalidCharacter(byte:atIndex:)`` on
+    ///   any byte not in the variant's alphabet (or `=` outside trailing
+    ///   padding); ``Base64Error/invalidPadding`` for malformed padding;
+    ///   ``Base64Error/nonZeroTrailingBits`` if the final group's trailing bits
+    ///   are non-zero (RFC 4648 §3.5 strict).
+    public static func decode(_ string: String, variant: Variant = .standard) throws(Base64Error) -> [UInt8] {
+        var input = Array(string.utf8)
+        let urlSafe = variant.isURLSafe
+        let padded = variant.isPadded
+
+        // Strip and validate padding for the padded variants.
+        // For unpadded variants, presence of '=' is an error.
+        if padded {
+            // Count and remove trailing '='. There can be 0, 1, or 2.
+            var padCount = 0
+            while padCount < 2 && input.last == 0x3D {
+                input.removeLast()
+                padCount += 1
+            }
+            if input.last == 0x3D {
+                // 3+ padding chars
+                throw .invalidPadding
+            }
+            // After stripping, the remaining length plus padCount must be
+            // a multiple of 4.
+            let totalLen = input.count + padCount
+            if totalLen % 4 != 0 {
+                throw .invalidLength(totalLen)
+            }
+            // mod-4 of stripped length must match expected based on padCount:
+            //   padCount 0 → mod 0; 1 → mod 3; 2 → mod 2.
+            let mod = input.count % 4
+            switch padCount {
+            case 0: if mod != 0 { throw .invalidLength(input.count) }
+            case 1: if mod != 3 { throw .invalidPadding }
+            case 2: if mod != 2 { throw .invalidPadding }
+            default: throw .invalidPadding
+            }
+        } else {
+            // No padding allowed; '=' is an invalid character.
+            if let idx = input.firstIndex(of: 0x3D) {
+                throw .invalidCharacter(byte: 0x3D, atIndex: idx)
+            }
+            // For no-padding variants, length mod 4 must be 0, 2, or 3.
+            // (1 is impossible — 1 base64 char encodes only 6 bits, less than 1 byte.)
+            if input.count % 4 == 1 {
+                throw .invalidLength(input.count)
+            }
+        }
+
+        var output: [UInt8] = []
+        output.reserveCapacity((input.count * 3) / 4)
+
+        var i = 0
+        while i + 4 <= input.count {
+            let n0 = try lookup(input[i],     atIndex: i,     urlSafe: urlSafe)
+            let n1 = try lookup(input[i + 1], atIndex: i + 1, urlSafe: urlSafe)
+            let n2 = try lookup(input[i + 2], atIndex: i + 2, urlSafe: urlSafe)
+            let n3 = try lookup(input[i + 3], atIndex: i + 3, urlSafe: urlSafe)
+            output.append((n0 << 2) | (n1 >> 4))
+            output.append((n1 << 4) | (n2 >> 2))
+            output.append((n2 << 6) | n3)
+            i += 4
+        }
+
+        let remaining = input.count - i
+        if remaining == 2 {
+            let n0 = try lookup(input[i],     atIndex: i,     urlSafe: urlSafe)
+            let n1 = try lookup(input[i + 1], atIndex: i + 1, urlSafe: urlSafe)
+            // The high 4 bits of the byte encode value n0; the low 2 bits of n1
+            // are required to be zero per RFC 4648 §3.5.
+            if n1 & 0x0F != 0 {
+                throw .nonZeroTrailingBits
+            }
+            output.append((n0 << 2) | (n1 >> 4))
+        } else if remaining == 3 {
+            let n0 = try lookup(input[i],     atIndex: i,     urlSafe: urlSafe)
+            let n1 = try lookup(input[i + 1], atIndex: i + 1, urlSafe: urlSafe)
+            let n2 = try lookup(input[i + 2], atIndex: i + 2, urlSafe: urlSafe)
+            if n2 & 0x03 != 0 {
+                throw .nonZeroTrailingBits
+            }
+            output.append((n0 << 2) | (n1 >> 4))
+            output.append((n1 << 4) | (n2 >> 2))
+        }
+
+        return output
+    }
+
+    static func lookup(_ byte: UInt8, atIndex idx: Int, urlSafe: Bool) throws(Base64Error) -> UInt8 {
+        guard let value = Base64Alphabet.decode(byte, urlSafe: urlSafe) else {
+            throw .invalidCharacter(byte: byte, atIndex: idx)
+        }
+        return value
+    }
 }
