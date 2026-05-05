@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 // Copyright (c) 2026 The bare-swift Project Authors.
 
-/// Base64 — replace this doc with a one-line description of the module.
-public enum Base64 {
-    // TODO: implement the module's public API here.
-    // Remove this enum and replace with real types as the implementation grows.
-}
+/// Sendable, Foundation-free Base64 encoding and decoding.
+///
+/// Encode and decode bytes using the standard or URL-safe alphabet (RFC 4648),
+/// with or without `=` padding. A constant-time variant is available under
+/// ``Base64/ConstantTime``.
+public enum Base64: Sendable {}
