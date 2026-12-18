@@ -2,6 +2,9 @@
 // Copyright (c) 2026 The bare-swift Project Authors.
 
 /// Errors thrown by ``Base64`` decoding functions.
+///
+/// This enum is not frozen: a later minor release may add cases. Include a
+/// `default:` case when you `switch` over it.
 public enum Base64Error: Error, Equatable, Sendable {
     /// The input length isn't valid for the variant. For padded variants the
     /// length must be a multiple of 4 (after counting padding); for no-padding
