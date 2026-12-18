@@ -9,7 +9,7 @@ Part of the [bare-swift](https://github.com/bare-swift) ecosystem.
 Add to your `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/bare-swift/swift-base64.git", from: "0.1.0")
+.package(url: "https://github.com/bare-swift/swift-base64.git", from: "1.0.0")
 ```
 
 Then depend on the `Base64` product:
